@@ -131,6 +131,15 @@ export function TransactionHistorySection({
     setDatePickerExpanded(false);
   };
 
+  const handleTransactionModalDismiss = () => {
+    if (savingEdit || deletingOne) return;
+    if (datePickerExpanded) {
+      setDatePickerExpanded(false);
+      return;
+    }
+    closeTransactionModal();
+  };
+
   const openEditTransaction = () => {
     if (!activeTransaction) return;
 
@@ -374,12 +383,12 @@ export function TransactionHistorySection({
         visible={actionVisible || editVisible || deleteOneVisible}
         transparent
         animationType="fade"
-        onRequestClose={closeTransactionModal}
+        onRequestClose={handleTransactionModalDismiss}
       >
         <View style={styles.modalOverlay}>
           <Pressable
             style={styles.modalBackdrop}
-            onPress={closeTransactionModal}
+            onPress={handleTransactionModalDismiss}
           />
 
           {actionVisible && activeTransaction ? (

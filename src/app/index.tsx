@@ -21,10 +21,12 @@ import {
   addTransactionAndDeductBalance,
   AppPersistedState,
   deleteAllTransactions,
+  deleteTransactionAndRefundBalance,
   loadAppState,
   setCategoryBudget,
   setCurrentBalance,
   setStandardDailySpending,
+  updateTransactionAndAdjustBalance,
 } from '../db/database';
 import {
   calculateAllCategoryMetrics,
@@ -136,10 +138,14 @@ export default function MoneyScreen() {
   );
 
   const handleOpenAmountKeypad = useCallback(
-    (currentAmount: number, onConfirmed: (amount: number) => void) => {
+    (
+      currentAmount: number,
+      onConfirmed: (amount: number) => void,
+      title = 'Nhập số tiền giao dịch'
+    ) => {
       setKeypad({
         visible: true,
-        title: 'Nhập số tiền giao dịch',
+        title,
         subtitle: 'Số nguyên dương (VND)',
         initialValue: currentAmount,
         allowZero: false,
@@ -158,6 +164,28 @@ export default function MoneyScreen() {
       amount: number;
     }) => {
       await addTransactionAndDeductBalance(db, payload);
+      await refreshState();
+    },
+    [db, refreshState]
+  );
+
+  const handleUpdateTransaction = useCallback(
+    async (input: {
+      id: number;
+      transactionDate: string;
+      name: string;
+      category: Category;
+      amount: number;
+    }) => {
+      await updateTransactionAndAdjustBalance(db, input);
+      await refreshState();
+    },
+    [db, refreshState]
+  );
+
+  const handleDeleteTransaction = useCallback(
+    async (transactionId: number) => {
+      await deleteTransactionAndRefundBalance(db, transactionId);
       await refreshState();
     },
     [db, refreshState]
@@ -293,6 +321,9 @@ export default function MoneyScreen() {
           selectedCategory={selectedCategory}
           onClearCategoryFilter={() => setSelectedCategory(null)}
           onDeleteAllTransactions={handleDeleteAllTransactions}
+          onUpdateTransaction={handleUpdateTransaction}
+          onDeleteTransaction={handleDeleteTransaction}
+          onOpenAmountKeypad={handleOpenAmountKeypad}
         />
       </ScrollView>
 

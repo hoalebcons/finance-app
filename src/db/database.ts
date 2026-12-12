@@ -172,6 +172,104 @@ export async function addTransactionAndDeductBalance(
   });
 }
 
+
+export interface UpdateTransactionInput {
+  id: number;
+  transactionDate: string;
+  name: string;
+  category: Category;
+  amount: number;
+}
+
+/**
+ * Updates a transaction and adjusts the current balance only by the amount
+ * difference. Other balance adjustments made by the user are preserved.
+ */
+export async function updateTransactionAndAdjustBalance(
+  db: SQLiteDatabase,
+  input: UpdateTransactionInput
+): Promise<void> {
+  const cleanName = input.name.trim();
+  const cleanAmount = Math.round(input.amount);
+
+  if (!cleanName) {
+    throw new Error('Transaction name is required.');
+  }
+  if (!Number.isFinite(input.amount) || cleanAmount <= 0) {
+    throw new Error('Transaction amount must be greater than zero.');
+  }
+
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const existing = await tx.getFirstAsync<{ amount: number }>(
+      'SELECT amount FROM transactions WHERE id = ?',
+      input.id
+    );
+
+    if (!existing) {
+      throw new Error('Transaction not found.');
+    }
+
+    const balanceRow = await tx.getFirstAsync<SettingRow>(
+      'SELECT key, value FROM app_settings WHERE key = ?',
+      SETTING_CURRENT_BALANCE
+    );
+    const previousBalance = balanceRow ? balanceRow.value : 0;
+    const nextBalance = previousBalance + existing.amount - cleanAmount;
+
+    await tx.runAsync(
+      `UPDATE transactions
+       SET transaction_date = ?, name = ?, category = ?, amount = ?
+       WHERE id = ?`,
+      input.transactionDate,
+      cleanName,
+      input.category,
+      cleanAmount,
+      input.id
+    );
+
+    await tx.runAsync(
+      `INSERT INTO app_settings (key, value) VALUES (?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      SETTING_CURRENT_BALANCE,
+      nextBalance
+    );
+  });
+}
+
+/**
+ * Deletes one transaction and refunds its amount to the current balance.
+ */
+export async function deleteTransactionAndRefundBalance(
+  db: SQLiteDatabase,
+  transactionId: number
+): Promise<void> {
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const existing = await tx.getFirstAsync<{ amount: number }>(
+      'SELECT amount FROM transactions WHERE id = ?',
+      transactionId
+    );
+
+    if (!existing) {
+      return;
+    }
+
+    const balanceRow = await tx.getFirstAsync<SettingRow>(
+      'SELECT key, value FROM app_settings WHERE key = ?',
+      SETTING_CURRENT_BALANCE
+    );
+    const previousBalance = balanceRow ? balanceRow.value : 0;
+    const nextBalance = previousBalance + existing.amount;
+
+    await tx.runAsync('DELETE FROM transactions WHERE id = ?', transactionId);
+    await tx.runAsync(
+      `INSERT INTO app_settings (key, value) VALUES (?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      SETTING_CURRENT_BALANCE,
+      nextBalance
+    );
+  });
+}
+
 export async function setCurrentBalance(
   db: SQLiteDatabase,
   newBalance: number

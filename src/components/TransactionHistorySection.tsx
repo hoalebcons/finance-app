@@ -781,6 +781,11 @@ const styles = StyleSheet.create({
   filterCategoryName: {
     fontWeight: '800',
   },
+  clearFilterText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primaryDark,
+  },
   table: {
     borderRadius: 12,
     borderWidth: 1,

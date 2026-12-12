@@ -1,0 +1,117 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "app.json"
+      - "package.json"
+      - "package-lock.json"
+      - "assets/**"
+      - "index.js"
+      - ".github/workflows/ios-unsigned.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-unsigned-ipa:
+    name: Build Money iOS IPA
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Generate the native iOS project
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Install CocoaPods dependencies
+        working-directory: ios
+        run: pod install
+
+      - name: Build app for iPhone without Apple signing
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Xcode version:"
+          xcodebuild -version
+
+          WORKSPACE_PATH="$(find "$GITHUB_WORKSPACE/ios" -maxdepth 1 -type d -name "*.xcworkspace" -print -quit)"
+          if [[ -z "$WORKSPACE_PATH" ]]; then
+            echo "No Xcode workspace was generated under ios/."
+            exit 1
+          fi
+
+          SCHEME="$(basename "$WORKSPACE_PATH" .xcworkspace)"
+          SCHEME_LIST="$RUNNER_TEMP/xcode-workspace-schemes.json"
+          xcodebuild -list -json -workspace "$WORKSPACE_PATH" | tee "$SCHEME_LIST"
+
+          if ! ruby -rjson -e '
+            data = JSON.parse(File.read(ARGV[0]))
+            schemes = data.dig("workspace", "schemes") || []
+            abort("App scheme not found. Available schemes: #{schemes.join(", ")}") unless schemes.include?(ARGV[1])
+          ' "$SCHEME_LIST" "$SCHEME"; then
+            echo "Expected app scheme: $SCHEME"
+            exit 1
+          fi
+
+          echo "Workspace: $WORKSPACE_PATH"
+          echo "App scheme: $SCHEME"
+
+          DERIVED_DATA="$RUNNER_TEMP/MoneyDerivedData"
+          xcodebuild             -workspace "$WORKSPACE_PATH"             -scheme "$SCHEME"             -configuration Release             -sdk iphoneos             -destination "generic/platform=iOS"             -derivedDataPath "$DERIVED_DATA"             CODE_SIGNING_ALLOWED=NO             CODE_SIGNING_REQUIRED=NO             CODE_SIGN_IDENTITY=""             build
+
+          APP_PATH=""
+          PRODUCTS_DIR="$DERIVED_DATA/Build/Products"
+          while IFS= read -r -d '' candidate; do
+            if [[ -f "$candidate/Info.plist" ]]; then
+              candidate_bundle_id="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$candidate/Info.plist" 2>/dev/null || true)"
+              if [[ "$candidate_bundle_id" == "com.money.expense" ]]; then
+                APP_PATH="$candidate"
+                break
+              fi
+            fi
+          done < <(find "$PRODUCTS_DIR" -type d -name "*.app" -print0)
+
+          if [[ -z "$APP_PATH" ]]; then
+            echo "The Money app bundle was not produced."
+            echo "Available .app bundles:"
+            find "$PRODUCTS_DIR" -type d -name "*.app" -print || true
+            exit 1
+          fi
+
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist")
+          echo "Built app: $APP_PATH"
+          echo "Bundle identifier: $BUNDLE_ID"
+
+          IPA_ROOT="$RUNNER_TEMP/MoneyIpa"
+          mkdir -p "$IPA_ROOT/Payload"
+          ditto "$APP_PATH" "$IPA_ROOT/Payload/$(basename "$APP_PATH")"
+          (cd "$IPA_ROOT" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/Money-unsigned.ipa" Payload)
+
+          echo "Created unsigned IPA:"
+          ls -lh "$GITHUB_WORKSPACE/Money-unsigned.ipa"
+          /usr/bin/unzip -l "$GITHUB_WORKSPACE/Money-unsigned.ipa" | head -n 25
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Money-unsigned-IPA
+          path: Money-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7

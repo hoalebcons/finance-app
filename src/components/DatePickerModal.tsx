@@ -16,6 +16,8 @@ export interface DatePickerModalProps {
   selectedDate: string; // YYYY-MM-DD
   onSelectDate: (isoDate: string) => void;
   onClose: () => void;
+  /** Render the calendar inline inside another screen or modal. */
+  embedded?: boolean;
 }
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -209,7 +211,18 @@ export function DatePickerModal({
   selectedDate,
   onSelectDate,
   onClose,
+  embedded = false,
 }: DatePickerModalProps) {
+  if (embedded) {
+    return visible ? (
+      <CalendarCard
+        selectedDate={selectedDate}
+        onSelectDate={onSelectDate}
+        onClose={onClose}
+      />
+    ) : null;
+  }
+
   return (
     <Modal
       visible={visible}

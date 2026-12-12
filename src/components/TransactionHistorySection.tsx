@@ -36,11 +36,6 @@ export interface TransactionHistorySectionProps {
   onDeleteAllTransactions: () => Promise<void>;
   onUpdateTransaction: (input: EditableTransaction) => Promise<void>;
   onDeleteTransaction: (transactionId: number) => Promise<void>;
-  onOpenAmountKeypad: (
-    currentAmount: number,
-    onConfirmed: (amount: number) => void,
-    title?: string
-  ) => void;
 }
 
 export function TransactionHistorySection({
@@ -50,7 +45,6 @@ export function TransactionHistorySection({
   onDeleteAllTransactions,
   onUpdateTransaction,
   onDeleteTransaction,
-  onOpenAmountKeypad,
 }: TransactionHistorySectionProps) {
   const [sortMode, setSortMode] = useState<TransactionSortMode>('date_desc');
   const [confirmVisible, setConfirmVisible] = useState(false);
@@ -61,7 +55,7 @@ export function TransactionHistorySection({
   const [actionVisible, setActionVisible] = useState(false);
   const [editVisible, setEditVisible] = useState(false);
   const [deleteOneVisible, setDeleteOneVisible] = useState(false);
-  const [editDateVisible, setEditDateVisible] = useState(false);
+  const [datePickerExpanded, setDatePickerExpanded] = useState(false);
 
   const [editDate, setEditDate] = useState('');
   const [editName, setEditName] = useState('');
@@ -127,6 +121,14 @@ export function TransactionHistorySection({
     setActiveTransaction(transaction);
     setDeleteOneError(null);
     setActionVisible(true);
+  };
+
+  const closeTransactionModal = () => {
+    if (savingEdit || deletingOne) return;
+    setActionVisible(false);
+    setEditVisible(false);
+    setDeleteOneVisible(false);
+    setDatePickerExpanded(false);
   };
 
   const openEditTransaction = () => {
@@ -366,39 +368,35 @@ export function TransactionHistorySection({
         </Text>
       </Pressable>
 
-      {/* Actions for one selected transaction */}
+      {/* One shared Modal for transaction actions, editing and deleting.
+          Switching content inside one native Modal avoids stacked-modal freezes. */}
       <Modal
-        visible={actionVisible}
+        visible={actionVisible || editVisible || deleteOneVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => setActionVisible(false)}
+        onRequestClose={closeTransactionModal}
       >
         <View style={styles.modalOverlay}>
           <Pressable
             style={styles.modalBackdrop}
-            onPress={() => setActionVisible(false)}
+            onPress={closeTransactionModal}
           />
-          <View style={styles.modalCard}>
-            <View style={styles.actionHeader}>
-              <Text style={styles.modalTitle}>Giao dịch</Text>
-              <Pressable
-                onPress={() => setActionVisible(false)}
-                hitSlop={8}
-                style={styles.closeButton}
-              >
-                <Ionicons
-                  name="close"
-                  size={19}
-                  color={COLORS.textSecondary}
-                />
-              </Pressable>
-            </View>
 
-            {activeTransaction ? (
+          {actionVisible && activeTransaction ? (
+            <View style={styles.modalCard}>
+              <View style={styles.actionHeader}>
+                <Text style={styles.modalTitle}>Giao dịch</Text>
+                <Pressable
+                  onPress={closeTransactionModal}
+                  hitSlop={8}
+                  style={styles.closeButton}
+                >
+                  <Ionicons name="close" size={19} color={COLORS.textSecondary} />
+                </Pressable>
+              </View>
+
               <View style={styles.transactionSummary}>
-                <Text style={styles.summaryName}>
-                  {activeTransaction.name}
-                </Text>
+                <Text style={styles.summaryName}>{activeTransaction.name}</Text>
                 <Text style={styles.summaryAmount}>
                   {formatVnd(activeTransaction.amount)}
                 </Text>
@@ -406,253 +404,193 @@ export function TransactionHistorySection({
                   {activeTransaction.transactionDate} · {activeTransaction.category}
                 </Text>
               </View>
-            ) : null}
 
-            <Pressable
-              onPress={openEditTransaction}
-              style={({ pressed }) => [
-                styles.primaryActionButton,
-                pressed && styles.modalBtnPressed,
-              ]}
-            >
-              <Ionicons
-                name="create-outline"
-                size={18}
-                color="#FFFFFF"
-              />
-              <Text style={styles.primaryActionText}>Chỉnh sửa giao dịch</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                setActionVisible(false);
-                setDeleteOneError(null);
-                setDeleteOneVisible(true);
-              }}
-              style={({ pressed }) => [
-                styles.dangerActionButton,
-                pressed && styles.modalBtnPressed,
-              ]}
-            >
-              <Ionicons
-                name="trash-outline"
-                size={18}
-                color={COLORS.danger}
-              />
-              <Text style={styles.dangerActionText}>Xóa giao dịch</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Edit transaction form */}
-      <Modal
-        visible={editVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
-          if (!savingEdit) setEditVisible(false);
-        }}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={styles.modalBackdrop}
-            onPress={() => {
-              if (!savingEdit) setEditVisible(false);
-            }}
-          />
-          <View style={styles.editCard}>
-            <View style={styles.actionHeader}>
-              <Text style={styles.modalTitle}>Sửa giao dịch</Text>
               <Pressable
-                onPress={() => setEditVisible(false)}
-                disabled={savingEdit}
-                hitSlop={8}
-                style={styles.closeButton}
+                onPress={openEditTransaction}
+                style={({ pressed }) => [
+                  styles.primaryActionButton,
+                  pressed && styles.modalBtnPressed,
+                ]}
               >
-                <Ionicons
-                  name="close"
-                  size={19}
-                  color={COLORS.textSecondary}
-                />
+                <Ionicons name="create-outline" size={18} color="#FFFFFF" />
+                <Text style={styles.primaryActionText}>Chỉnh sửa giao dịch</Text>
               </Pressable>
-            </View>
 
-            <View style={styles.editFieldGroup}>
-              <Text style={styles.fieldLabel}>Ngày giao dịch</Text>
-              <Pressable
-                onPress={() => setEditDateVisible(true)}
-                style={styles.editInputButton}
-              >
-                <Ionicons
-                  name="calendar-outline"
-                  size={17}
-                  color={COLORS.primaryMid}
-                />
-                <Text style={styles.editInputText}>{editDate}</Text>
-                <Ionicons
-                  name="chevron-down"
-                  size={16}
-                  color={COLORS.textMuted}
-                />
-              </Pressable>
-            </View>
-
-            <View style={styles.editFieldGroup}>
-              <Text style={styles.fieldLabel}>Tên giao dịch</Text>
-              <TextInput
-                value={editName}
-                onChangeText={(value) => {
-                  setEditName(value);
-                  if (editError) setEditError(null);
-                }}
-                placeholder="Nhập tên giao dịch"
-                placeholderTextColor={COLORS.textMuted}
-                style={styles.editTextInput}
-                returnKeyType="done"
-                onSubmitEditing={() => Keyboard.dismiss()}
-              />
-            </View>
-
-            <View style={styles.editFieldGroup}>
-              <Text style={styles.fieldLabel}>Danh mục</Text>
-              <CategoryDropdown
-                value={editCategory}
-                onChange={setEditCategory}
-              />
-            </View>
-
-            <View style={styles.editFieldGroup}>
-              <Text style={styles.fieldLabel}>Số tiền</Text>
               <Pressable
                 onPress={() => {
-                  Keyboard.dismiss();
-                  onOpenAmountKeypad(
-                    editAmount,
-                    (amount) => {
-                      setEditAmount(amount);
-                      setEditError(null);
-                    },
-                    'Sửa số tiền giao dịch'
-                  );
+                  setActionVisible(false);
+                  setDeleteOneError(null);
+                  setDeleteOneVisible(true);
                 }}
-                style={styles.editInputButton}
+                style={({ pressed }) => [
+                  styles.dangerActionButton,
+                  pressed && styles.modalBtnPressed,
+                ]}
               >
-                <Text style={styles.editAmountText}>
-                  {formatVnd(editAmount)}
-                </Text>
-                <Ionicons
-                  name="keypad-outline"
-                  size={17}
-                  color={COLORS.primaryDark}
+                <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
+                <Text style={styles.dangerActionText}>Xóa giao dịch</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {editVisible && !datePickerExpanded ? (
+            <View style={styles.editCard}>
+              <View style={styles.actionHeader}>
+                <Text style={styles.modalTitle}>Sửa giao dịch</Text>
+                <Pressable
+                  onPress={closeTransactionModal}
+                  disabled={savingEdit}
+                  hitSlop={8}
+                  style={styles.closeButton}
+                >
+                  <Ionicons name="close" size={19} color={COLORS.textSecondary} />
+                </Pressable>
+              </View>
+
+              <View style={styles.editFieldGroup}>
+                <Text style={styles.fieldLabel}>Ngày giao dịch</Text>
+                <Pressable
+                  onPress={() => setDatePickerExpanded(true)}
+                  style={styles.editInputButton}
+                >
+                  <Ionicons
+                    name="calendar-outline"
+                    size={17}
+                    color={COLORS.primaryMid}
+                  />
+                  <Text style={styles.editInputText}>{editDate}</Text>
+                  <Ionicons
+                    name="chevron-down"
+                    size={16}
+                    color={COLORS.textMuted}
+                  />
+                </Pressable>
+              </View>
+
+              <View style={styles.editFieldGroup}>
+                <Text style={styles.fieldLabel}>Tên giao dịch</Text>
+                <TextInput
+                  value={editName}
+                  onChangeText={(value) => {
+                    setEditName(value);
+                    if (editError) setEditError(null);
+                  }}
+                  placeholder="Nhập tên giao dịch"
+                  placeholderTextColor={COLORS.textMuted}
+                  style={styles.editTextInput}
+                  returnKeyType="done"
+                  onSubmitEditing={() => Keyboard.dismiss()}
                 />
-              </Pressable>
-            </View>
+              </View>
 
-            {editError ? (
-              <Text style={styles.errorText}>{editError}</Text>
-            ) : null}
-
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setEditVisible(false)}
-                disabled={savingEdit}
-                style={({ pressed }) => [
-                  styles.cancelBtn,
-                  pressed && styles.modalBtnPressed,
-                ]}
-              >
-                <Text style={styles.cancelBtnText}>Hủy</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void handleSaveEdit()}
-                disabled={savingEdit}
-                style={({ pressed }) => [
-                  styles.saveButton,
-                  pressed && styles.modalBtnPressed,
-                  savingEdit && styles.confirmDeleteBtnDisabled,
-                ]}
-              >
-                <Ionicons
-                  name="checkmark"
-                  size={18}
-                  color="#FFFFFF"
+              <View style={styles.editFieldGroup}>
+                <Text style={styles.fieldLabel}>Danh mục</Text>
+                <CategoryDropdown
+                  value={editCategory}
+                  onChange={setEditCategory}
                 />
-                <Text style={styles.saveButtonText}>
-                  {savingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+              </View>
 
-      <DatePickerModal
-        visible={editDateVisible}
-        selectedDate={editDate}
-        onSelectDate={setEditDate}
-        onClose={() => setEditDateVisible(false)}
-      />
+              <View style={styles.editFieldGroup}>
+                <Text style={styles.fieldLabel}>Số tiền (VND)</Text>
+                <TextInput
+                  value={editAmount > 0 ? String(editAmount) : ''}
+                  onChangeText={(value) => {
+                    const digits = value.replace(/[^0-9]/g, '');
+                    setEditAmount(digits ? Number(digits) : 0);
+                    if (editError) setEditError(null);
+                  }}
+                  placeholder="Nhập số tiền"
+                  placeholderTextColor={COLORS.textMuted}
+                  keyboardType="number-pad"
+                  style={styles.editTextInput}
+                  returnKeyType="done"
+                  onSubmitEditing={() => Keyboard.dismiss()}
+                />
+              </View>
 
-      {/* Confirm deleting one transaction */}
-      <Modal
-        visible={deleteOneVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          if (!deletingOne) setDeleteOneVisible(false);
-        }}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={styles.modalBackdrop}
-            onPress={() => {
-              if (!deletingOne) setDeleteOneVisible(false);
-            }}
-          />
-          <View style={styles.modalCard}>
-            <View style={styles.modalIconWrap}>
-              <Ionicons
-                name="trash-outline"
-                size={24}
-                color={COLORS.danger}
-              />
+              {editError ? <Text style={styles.errorText}>{editError}</Text> : null}
+
+              <View style={styles.modalActions}>
+                <Pressable
+                  onPress={closeTransactionModal}
+                  disabled={savingEdit}
+                  style={({ pressed }) => [
+                    styles.cancelBtn,
+                    pressed && styles.modalBtnPressed,
+                  ]}
+                >
+                  <Text style={styles.cancelBtnText}>Hủy</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleSaveEdit()}
+                  disabled={savingEdit}
+                  style={({ pressed }) => [
+                    styles.saveButton,
+                    pressed && styles.modalBtnPressed,
+                    savingEdit && styles.confirmDeleteBtnDisabled,
+                  ]}
+                >
+                  <Ionicons name="checkmark" size={18} color="#FFFFFF" />
+                  <Text style={styles.saveButtonText}>
+                    {savingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
-            <Text style={styles.modalTitle}>Xóa giao dịch này?</Text>
-            <Text style={styles.modalMessage}>
-              {activeTransaction
-                ? `Bạn muốn xóa “${activeTransaction.name}” (${formatVnd(activeTransaction.amount)})? Số tiền sẽ được hoàn lại vào số dư hiện tại.`
-                : 'Bạn có chắc chắn muốn xóa giao dịch này?'}
-            </Text>
-            {deleteOneError ? (
-              <Text style={styles.errorText}>{deleteOneError}</Text>
-            ) : null}
-            <View style={styles.modalActions}>
-              <Pressable
-                onPress={() => setDeleteOneVisible(false)}
-                disabled={deletingOne}
-                style={({ pressed }) => [
-                  styles.cancelBtn,
-                  pressed && styles.modalBtnPressed,
-                ]}
-              >
-                <Text style={styles.cancelBtnText}>Hủy</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void handleDeleteOne()}
-                disabled={deletingOne}
-                style={({ pressed }) => [
-                  styles.confirmDeleteBtn,
-                  pressed && styles.modalBtnPressed,
-                  deletingOne && styles.confirmDeleteBtnDisabled,
-                ]}
-              >
-                <Text style={styles.confirmDeleteBtnText}>
-                  {deletingOne ? 'Đang xóa...' : 'Xóa giao dịch'}
-                </Text>
-              </Pressable>
+          ) : null}
+
+          {editVisible && datePickerExpanded ? (
+            <DatePickerModal
+              visible
+              embedded
+              selectedDate={editDate}
+              onSelectDate={setEditDate}
+              onClose={() => setDatePickerExpanded(false)}
+            />
+          ) : null}
+
+          {deleteOneVisible ? (
+            <View style={styles.modalCard}>
+              <View style={styles.modalIconWrap}>
+                <Ionicons name="trash-outline" size={24} color={COLORS.danger} />
+              </View>
+              <Text style={styles.modalTitle}>Xóa giao dịch này?</Text>
+              <Text style={styles.modalMessage}>
+                {activeTransaction
+                  ? `Bạn muốn xóa “${activeTransaction.name}” (${formatVnd(activeTransaction.amount)})? Số tiền sẽ được hoàn lại vào số dư hiện tại.`
+                  : 'Bạn có chắc chắn muốn xóa giao dịch này?'}
+              </Text>
+              {deleteOneError ? (
+                <Text style={styles.errorText}>{deleteOneError}</Text>
+              ) : null}
+              <View style={styles.modalActions}>
+                <Pressable
+                  onPress={closeTransactionModal}
+                  disabled={deletingOne}
+                  style={({ pressed }) => [
+                    styles.cancelBtn,
+                    pressed && styles.modalBtnPressed,
+                  ]}
+                >
+                  <Text style={styles.cancelBtnText}>Hủy</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleDeleteOne()}
+                  disabled={deletingOne}
+                  style={({ pressed }) => [
+                    styles.confirmDeleteBtn,
+                    pressed && styles.modalBtnPressed,
+                    deletingOne && styles.confirmDeleteBtnDisabled,
+                  ]}
+                >
+                  <Text style={styles.confirmDeleteBtnText}>
+                    {deletingOne ? 'Đang xóa...' : 'Xóa giao dịch'}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
-          </View>
+          ) : null}
         </View>
       </Modal>
 

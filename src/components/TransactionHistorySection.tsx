@@ -5,7 +5,7 @@ import { Category } from '../constants/categories';
 import { COLORS } from '../constants/theme';
 import { formatVnd, TransactionRecord } from '../utils/finance';
 
-export type TransactionSortMode = 'recent' | 'amount_desc' | 'amount_asc';
+export type TransactionSortMode = 'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc';
 
 export interface TransactionHistorySectionProps {
   transactions: TransactionRecord[];
@@ -20,7 +20,7 @@ export function TransactionHistorySection({
   onClearCategoryFilter,
   onDeleteAllTransactions,
 }: TransactionHistorySectionProps) {
-  const [sortMode, setSortMode] = useState<TransactionSortMode>('recent');
+  const [sortMode, setSortMode] = useState<TransactionSortMode>('date_desc');
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -29,10 +29,19 @@ export function TransactionHistorySection({
       ? transactions.filter((tx) => tx.category === selectedCategory)
       : transactions;
 
-    if (sortMode === 'recent') {
+    if (sortMode === 'date_desc') {
       return [...filtered].sort((a, b) => {
         if (a.transactionDate !== b.transactionDate) {
           return a.transactionDate < b.transactionDate ? 1 : -1;
+        }
+        return b.id - a.id;
+      });
+    }
+
+    if (sortMode === 'date_asc') {
+      return [...filtered].sort((a, b) => {
+        if (a.transactionDate !== b.transactionDate) {
+          return a.transactionDate > b.transactionDate ? 1 : -1;
         }
         return b.id - a.id;
       });
@@ -55,11 +64,17 @@ export function TransactionHistorySection({
     });
   }, [transactions, selectedCategory, sortMode]);
 
+  const toggleDateSort = () => {
+    setSortMode((prev) => {
+      if (prev === 'date_desc') return 'date_asc';
+      return 'date_desc';
+    });
+  };
+
   const toggleAmountSort = () => {
     setSortMode((prev) => {
-      if (prev === 'recent') return 'amount_desc';
       if (prev === 'amount_desc') return 'amount_asc';
-      return 'recent';
+      return 'amount_desc';
     });
   };
 
@@ -81,19 +96,19 @@ export function TransactionHistorySection({
         <Text style={styles.title}>Lịch sử giao dịch</Text>
         <View style={styles.sortControls}>
           <Pressable
-            onPress={() => setSortMode('recent')}
+            onPress={toggleDateSort}
             style={[
               styles.sortPill,
-              sortMode === 'recent' && styles.sortPillActive,
+              sortMode.startsWith('date_') && styles.sortPillActive,
             ]}
           >
             <Text
               style={[
                 styles.sortPillText,
-                sortMode === 'recent' && styles.sortPillTextActive,
+                sortMode.startsWith('date_') && styles.sortPillTextActive,
               ]}
             >
-              Mới nhất
+              {sortMode === 'date_asc' ? 'Ngày ↑' : 'Ngày ↓'}
             </Text>
           </Pressable>
 
@@ -101,13 +116,13 @@ export function TransactionHistorySection({
             onPress={toggleAmountSort}
             style={[
               styles.sortPill,
-              sortMode !== 'recent' && styles.sortPillActive,
+              sortMode.startsWith('amount_') && styles.sortPillActive,
             ]}
           >
             <Text
               style={[
                 styles.sortPillText,
-                sortMode !== 'recent' && styles.sortPillTextActive,
+                sortMode.startsWith('amount_') && styles.sortPillTextActive,
               ]}
             >
               {sortMode === 'amount_asc' ? 'Số tiền ↑' : 'Số tiền ↓'}
@@ -131,7 +146,7 @@ export function TransactionHistorySection({
       <View style={styles.table}>
         <View style={styles.tableHeader}>
           <Pressable
-            onPress={() => setSortMode('recent')}
+            onPress={toggleDateSort}
             style={styles.colDate}
           >
             <Text style={styles.headerCellText}>Ngày giao dịch</Text>

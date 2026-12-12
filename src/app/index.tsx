@@ -323,7 +323,6 @@ export default function MoneyScreen() {
           onDeleteAllTransactions={handleDeleteAllTransactions}
           onUpdateTransaction={handleUpdateTransaction}
           onDeleteTransaction={handleDeleteTransaction}
-          onOpenAmountKeypad={handleOpenAmountKeypad}
         />
       </ScrollView>
 

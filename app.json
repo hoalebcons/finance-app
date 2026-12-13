@@ -6,6 +6,8 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "supportsTablet": false,
+    "bundleIdentifier": "com.money.expense",
     "userInterfaceStyle": "light",
     "runtimeVersion": {
       "policy": "appVersion"
